@@ -100,7 +100,7 @@ static inline uint16x8_t convolve12_8_x(int16x8_t s0, int16x8_t s1,
   return vminq_u16(res, max);
 }
 
-static inline void highbd_convolve_x_sr_12tap_sve2(
+__attribute__((noinline)) static void highbd_convolve_x_sr_12tap_sve2(
     const uint16_t *src, int src_stride, uint16_t *dst, int dst_stride,
     int width, int height, const int16_t *y_filter_ptr,
     ConvolveParams *conv_params, int bd) {
@@ -384,12 +384,24 @@ void av1_highbd_convolve_x_sr_sve2(const uint16_t *src, int src_stride,
   src -= horiz_offset;
 
   if (x_filter_taps == 12) {
+    if ((w % 8 != 0 && w != 4) || h % 4 != 0) {
+      av1_highbd_convolve_x_sr_neon(src, src_stride, dst, dst_stride, w, h,
+                                    filter_params_x, subpel_x_qn, conv_params,
+                                    bd);
+      return;
+    }
     highbd_convolve_x_sr_12tap_sve2(src, src_stride, dst, dst_stride, w, h,
                                     x_filter_ptr, conv_params, bd);
     return;
   }
 
   if (x_filter_taps == 8) {
+    if ((w % 8 != 0 && w != 4) || h % 4 != 0) {
+      av1_highbd_convolve_x_sr_neon(src, src_stride, dst, dst_stride, w, h,
+                                    filter_params_x, subpel_x_qn, conv_params,
+                                    bd);
+      return;
+    }
     highbd_convolve_x_sr_8tap_sve2(src, src_stride, dst, dst_stride, w, h,
                                    x_filter_ptr, conv_params, bd);
     return;
@@ -421,7 +433,7 @@ static inline uint16x4_t highbd_convolve12_4_y(int16x8_t s0[2], int16x8_t s1[2],
   return vmin_u16(res, max);
 }
 
-static inline void highbd_convolve_y_sr_12tap_sve2(
+__attribute__((noinline)) static void highbd_convolve_y_sr_12tap_sve2(
     const uint16_t *src, int src_stride, uint16_t *dst, int dst_stride,
     int width, int height, const int16_t *y_filter_ptr, int bd) {
   const int16x8_t y_filter_0_7 = vld1q_s16(y_filter_ptr);
@@ -848,9 +860,26 @@ void av1_highbd_convolve_y_sr_sve2(const uint16_t *src, int src_stride,
 
   src -= vert_offset * src_stride;
 
-  if (y_filter_taps > 8) {
+  if (w % 4 != 0 || h % 4 != 0) {
+    av1_highbd_convolve_y_sr_neon(src, src_stride, dst, dst_stride, w, h,
+                                  filter_params_y, subpel_y_qn, bd);
+    return;
+  }
+
+  if (y_filter_taps == 12) {
     highbd_convolve_y_sr_12tap_sve2(src, src_stride, dst, dst_stride, w, h,
                                     y_filter_ptr, bd);
+    return;
+  }
+
+  if (y_filter_taps == 8) {
+    if (w != 4 && w % 8 != 0) {
+      av1_highbd_convolve_y_sr_neon(src, src_stride, dst, dst_stride, w, h,
+                                    filter_params_y, subpel_y_qn, bd);
+      return;
+    }
+    highbd_convolve_y_sr_8tap_sve2(src, src_stride, dst, dst_stride, w, h,
+                                   y_filter_ptr, bd);
     return;
   }
 
@@ -860,8 +889,8 @@ void av1_highbd_convolve_y_sr_sve2(const uint16_t *src, int src_stride,
     return;
   }
 
-  highbd_convolve_y_sr_8tap_sve2(src, src_stride, dst, dst_stride, w, h,
-                                 y_filter_ptr, bd);
+  av1_highbd_convolve_y_sr_neon(src, src_stride, dst, dst_stride, w, h,
+                                filter_params_y, subpel_y_qn, bd);
 }
 
 static inline uint16x4_t convolve12_4_2d_h(
@@ -934,7 +963,7 @@ static inline uint16x8_t convolve12_8_2d_h(int16x8_t s0, int16x8_t s1,
   return vcombine_u16(vqmovun_s32(sum0123), vqmovun_s32(sum4567));
 }
 
-static inline void highbd_convolve_2d_sr_horiz_12tap_sve2(
+__attribute__((noinline)) static void highbd_convolve_2d_sr_horiz_12tap_sve2(
     const uint16_t *src, int src_stride, uint16_t *dst, int dst_stride,
     int width, int height, const int16_t *y_filter_ptr,
     ConvolveParams *conv_params, const int x_offset) {
@@ -1204,7 +1233,7 @@ static inline uint16x4_t highbd_convolve12_4_2d_v(
   return vmin_u16(res, max);
 }
 
-static inline void highbd_convolve_2d_sr_vert_12tap_sve2(
+__attribute__((noinline)) static void highbd_convolve_2d_sr_vert_12tap_sve2(
     const uint16_t *src, int src_stride, uint16_t *dst, int dst_stride,
     int width, int height, const int16_t *y_filter_ptr,
     ConvolveParams *conv_params, int bd, const int y_offset) {
@@ -1645,10 +1674,10 @@ void av1_highbd_convolve_2d_sr_sve2(const uint16_t *src, int src_stride,
                                     const int subpel_x_qn,
                                     const int subpel_y_qn,
                                     ConvolveParams *conv_params, int bd) {
-  if (w == 2 || h == 2) {
-    av1_highbd_convolve_2d_sr_c(src, src_stride, dst, dst_stride, w, h,
-                                filter_params_x, filter_params_y, subpel_x_qn,
-                                subpel_y_qn, conv_params, bd);
+  if (w == 2 || h == 2 || w % 4 != 0 || h % 4 != 0) {
+    av1_highbd_convolve_2d_sr_neon(src, src_stride, dst, dst_stride, w, h,
+                                   filter_params_x, filter_params_y,
+                                   subpel_x_qn, subpel_y_qn, conv_params, bd);
     return;
   }
 

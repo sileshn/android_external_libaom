@@ -360,10 +360,17 @@ void av1_highbd_dist_wtd_convolve_x_sve2(
     const uint16_t *src, int src_stride, uint16_t *dst, int dst_stride, int w,
     int h, const InterpFilterParams *filter_params_x, const int subpel_x_qn,
     ConvolveParams *conv_params, int bd) {
+  const int x_filter_taps = get_filter_tap(filter_params_x, subpel_x_qn);
+  if (w < 4 || h < 4 || (w % 8 != 0 && w != 4) || h % 4 != 0 ||
+      x_filter_taps > 8) {
+    av1_highbd_dist_wtd_convolve_x_neon(src, src_stride, dst, dst_stride, w, h,
+                                        filter_params_x, subpel_x_qn,
+                                        conv_params, bd);
+    return;
+  }
   DECLARE_ALIGNED(16, uint16_t,
                   im_block[(MAX_SB_SIZE + MAX_FILTER_TAP) * MAX_SB_SIZE]);
   CONV_BUF_TYPE *dst16 = conv_params->dst;
-  const int x_filter_taps = get_filter_tap(filter_params_x, subpel_x_qn);
 
   if (x_filter_taps == 6) {
     av1_highbd_dist_wtd_convolve_x_neon(src, src_stride, dst, dst_stride, w, h,
@@ -794,6 +801,12 @@ void av1_highbd_dist_wtd_convolve_y_sve2(
     const uint16_t *src, int src_stride, uint16_t *dst, int dst_stride, int w,
     int h, const InterpFilterParams *filter_params_y, const int subpel_y_qn,
     ConvolveParams *conv_params, int bd) {
+  if (w < 4 || h < 4 || (w % 8 != 0 && w != 4) || h % 4 != 0) {
+    av1_highbd_dist_wtd_convolve_y_neon(src, src_stride, dst, dst_stride, w, h,
+                                        filter_params_y, subpel_y_qn,
+                                        conv_params, bd);
+    return;
+  }
   DECLARE_ALIGNED(16, uint16_t,
                   im_block[(MAX_SB_SIZE + MAX_FILTER_TAP) * MAX_SB_SIZE]);
   CONV_BUF_TYPE *dst16 = conv_params->dst;
@@ -1460,6 +1473,15 @@ void av1_highbd_dist_wtd_convolve_2d_sve2(
     int h, const InterpFilterParams *filter_params_x,
     const InterpFilterParams *filter_params_y, const int subpel_x_qn,
     const int subpel_y_qn, ConvolveParams *conv_params, int bd) {
+  const int x_filter_taps = get_filter_tap(filter_params_x, subpel_x_qn);
+  const int y_filter_taps = get_filter_tap(filter_params_y, subpel_y_qn);
+  if (w < 4 || h < 4 || (w % 8 != 0 && w != 4) || h % 4 != 0 ||
+      x_filter_taps > 8 || y_filter_taps > 8) {
+    av1_highbd_dist_wtd_convolve_2d_neon(
+        src, src_stride, dst, dst_stride, w, h, filter_params_x,
+        filter_params_y, subpel_x_qn, subpel_y_qn, conv_params, bd);
+    return;
+  }
   DECLARE_ALIGNED(16, uint16_t,
                   im_block[(MAX_SB_SIZE + MAX_FILTER_TAP) * MAX_SB_SIZE]);
   DECLARE_ALIGNED(16, uint16_t,
@@ -1467,10 +1489,8 @@ void av1_highbd_dist_wtd_convolve_2d_sve2(
 
   CONV_BUF_TYPE *dst16 = conv_params->dst;
   int dst16_stride = conv_params->dst_stride;
-  const int x_filter_taps = get_filter_tap(filter_params_x, subpel_x_qn);
   const int clamped_x_taps = x_filter_taps < 4 ? 4 : x_filter_taps;
 
-  const int y_filter_taps = get_filter_tap(filter_params_y, subpel_y_qn);
   const int clamped_y_taps = y_filter_taps < 4 ? 4 : y_filter_taps;
 
   if (x_filter_taps == 6 || y_filter_taps == 6) {
